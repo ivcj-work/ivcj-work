@@ -1876,13 +1876,47 @@ function gasRestoreFile(f){
 function gasRestoreLocal(k){
   try{restoreFromSnapshot(JSON.parse(localStorage.getItem(k)));}catch(e){showToast("読み込みエラー: "+e.message,4000);}
 }
+// 期間キーと日付がずれたデータを、日付どおりの正しい期間へ移し替える
+function repairPeriodShift(){
+  var curKey=year+"-"+month+"-"+half,work={},moved=0,keys=Object.keys(periodData);
+  if(keys.indexOf(curKey)<0)keys.push(curKey);
+  keys.forEach(function(k){work[k]=jclone(k===curKey?liveOf(k):periodData[k])||{};});
+  var F=["shiftData","wishData","confirmedShiftData"];
+  keys.forEach(function(k){
+    F.forEach(function(f){
+      var src=work[k][f]||{};
+      Object.keys(src).forEach(function(kk){
+        var m=kk.match(/-(\d+)-(\d+)-(\d+)$/);if(!m)return;
+        var pk=(+m[1])+"-"+(+m[2])+"-"+((+m[3]<=15)?0:1);
+        if(pk===k)return;
+        if(!work[pk])work[pk]={shiftData:{},wishData:{},confirmedShiftData:{},shiftConfirmed:false,wishSubmitted:false};
+        if(!work[pk][f])work[pk][f]={};
+        if(work[pk][f][kk]===undefined)work[pk][f][kk]=src[kk];
+        delete src[kk];moved++;
+      });
+    });
+  });
+  return {work:work,moved:moved,curKey:curKey};
+}
+function runRepairPeriodShift(){
+  var r=repairPeriodShift();
+  if(!r.moved){showToast("ずれたデータは見つかりませんでした");return;}
+  if(!confirm("期間とずれて入っているデータ "+r.moved+" 件を、日付どおりの期間へ移します。\n（12月前半に入っている12月後半分などが対象です）\n実行しますか？"))return;
+  Object.keys(r.work).forEach(function(k){periodData[k]=r.work[k];});
+  if(r.work[r.curKey])setLiveFrom(r.work[r.curKey]);
+  clearBreakCache();
+  var pn=document.getElementById("panel-shift");if(pn&&pn.innerHTML)pn.innerHTML=buildShift();
+  gasSave();
+  showToast("移し替えて保存しました（"+r.moved+"件）");
+}
 function buildBackupPanel(){
   var ks=lsBackupList();
   var h='<div class="setting-panel" style="margin-top:16px"><div class="setting-title" style="margin-bottom:4px">データ保護（バックアップ・復元）</div>'
    +'<div style="font-size:12px;color:var(--txt2);margin-bottom:12px">保存のたびに、この端末へ直前のGAS内容を自動バックアップしています（直近8件）。消えた場合はここから復元できます。</div>'
    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn-off" onclick="gasBackupDownload()">今のデータをJSONで保存</button>'
    +'<button class="btn-off" onclick="document.getElementById(\'bak-file\').click()">JSONファイルから復元</button>'
-   +'<input type="file" id="bak-file" accept=".json" style="display:none" onchange="gasRestoreFile(this.files[0])"></div>';
+   +'<input type="file" id="bak-file" accept=".json" style="display:none" onchange="gasRestoreFile(this.files[0])"></div>'
+    +'<div style="margin-bottom:12px;padding:8px;border:1px solid var(--bd2);border-radius:8px"><div style="font-size:12px;color:var(--txt2);margin-bottom:6px">期間と日付がずれたデータを、日付どおりの期間へ移し替えます。</div><button class="btn-off" onclick="runRepairPeriodShift()">期間ずれを修復</button></div>';
   if(ks.length){
     h+='<div style="font-size:12px;font-weight:600;margin-bottom:6px">この端末の自動バックアップ</div>';
     ks.forEach(function(k){
