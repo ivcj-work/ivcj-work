@@ -560,9 +560,11 @@ var shortageMap={};
 var shiftZoom=1;
 function shiftFitScale(){
   var wrap=document.getElementById("shift-wrap"),t=document.getElementById("shift-table");if(!wrap||!t)return 1;
-  var z0=t.style.zoom;t.style.zoom=1;var w=t.offsetWidth,h=t.offsetHeight;t.style.zoom=z0;
-  if(!w||!h)return 1;
-  return Math.max(0.15,Math.min(1,Math.floor(Math.min(wrap.clientWidth/w,wrap.clientHeight/h)*100)/100));
+  var z0=t.style.zoom;t.style.zoom=1;var w=t.offsetWidth,h=t.offsetHeight;
+  var z=(w&&h)?Math.min(1,Math.min(wrap.clientWidth/w,wrap.clientHeight/h)):1;
+  for(var i=0;i<40;i++){t.style.zoom=z;if(wrap.scrollWidth<=wrap.clientWidth+1&&wrap.scrollHeight<=wrap.clientHeight+1)break;z=z*0.97;}
+  t.style.zoom=z0;
+  return Math.max(0.15,Math.floor(z*100)/100);
 }
 function setShiftZoom(z){
   var t=document.getElementById("shift-table");if(!t)return;
@@ -2066,13 +2068,13 @@ function toggleShiftCompleted(d){
 function buildShift(){
   var days=getDays();
   if(!allStaff().length)return '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;color:var(--txt2)"><div style="font-size:36px">👤</div><div style="font-size:14px">スタッフが登録されていません</div></div>';
-  var h='<div class="shift-wrap" id="shift-wrap"><table class="shift" id="shift-table" style="zoom:'+shiftZoom+'"><thead><tr><th class="sc1 th-name">氏名</th><th class="sc2 th-wage">時給</th>';
+  var h='<div class="shift-wrap" id="shift-wrap"><table class="shift" id="shift-table" style="zoom:'+shiftZoom+'"><thead><tr><th class="sc1 th-name">氏名</th>';
   days.forEach(function(x){var cc=dcc(x.dow,x.hol),hs=x.hol?(x.hol.length>3?x.hol.slice(0,3)+"…":x.hol):"";var isDC=shiftCompleted&&shiftCompleted[x.d];h+='<th class="th-date"'+(isDC?' style="background:#e8f5e9"':'')+' title="'+(isDC?"組み終わり":"")+'"><span class="'+(cc?"c-"+cc:"")+'">'+x.d+"<br>"+DOW[x.dow]+(x.hol?'<br><span style="font-size:8px">'+hs+"</span>":"")+(getEvent(x.d)?'<br><span style="font-size:8px;color:#7c3aed;font-weight:600">🎉'+getEvent(x.d).slice(0,6)+"</span>":"")+(isDC?'<br><span style="font-size:9px;color:#1D9E75;font-weight:600">✅</span>':"")+"</span></th>";});
   h+='<th class="th-total">合計</th></tr>';
-  h+='<tr><td class="sc1" style="padding:3px 6px;font-size:10px;color:var(--txt2);background:var(--bg2);border:.5px solid var(--bd)">勤務時間数</td><td class="sc2" style="border:.5px solid var(--bd);background:var(--bg2)"></td>';
+  h+='<tr><td class="sc1" style="padding:3px 6px;font-size:10px;color:var(--txt2);background:var(--bg2);border:.5px solid var(--bd)">勤務時間数</td>';
   days.forEach(function(x){var tot=calcDayTotalH(x.d);var cc=dcc(x.dow,x.hol),bg=cc==="red"?"rgba(226,75,74,.04)":cc==="blue"?"rgba(24,95,165,.03)":"var(--bg2)";h+='<td style="text-align:center;font-size:10px;font-weight:'+(tot>0?"600":"400")+';color:'+(tot>0?"var(--txt)":"var(--txt2)")+';padding:3px 4px;border:.5px solid var(--bd);background:'+bg+'">'+(tot>0?tot+"h":"-")+"</td>";});
   h+='<td style="border:.5px solid var(--bd);background:var(--bg2)"></td></tr></thead><tbody>';
-  groups.forEach(function(g){if(!g.staff.length)return;h+='<tr class="group-row"><td class="sc1" colspan="2">'+g.label+"</td>"+days.map(function(){return"<td></td>";}).join("")+"<td></td></tr>";g.staff.forEach(function(s){var tot=0;h+='<tr><td class="sc1 td-name">'+s.name+'</td><td class="sc2 td-wage">'+(s.wage?s.wage.toLocaleString():"-")+"</td>";days.forEach(function(x){var conf=gConf(s.name,x.d),wish=gWish(s.name,x.d),isOff=shiftData[key(s.name,x.d)]==="off",disp=isOff?null:(conf||wish);tot+=calcNetH(disp,s.name,x.d);var cc=dcc(x.dow,x.hol),holBg=cc==="red"?"rgba(226,75,74,.04)":cc==="blue"?"rgba(24,95,165,.03)":"";if(disp){var p=disp.split("-"),wp=wish?wish.split("-"):null;var cStr='<div class="ct">'+fT(parseInt(p[0]))+"〜"+fT(parseInt(p[1]))+"</div>";var rawWish=gWish(s.name,x.d);var wStr=rawWish?'<div class="wt">希望 '+fT(parseInt(rawWish.split("-")[0]))+"〜"+fT(parseInt(rawWish.split("-")[1]))+"</div>":"";var bg=holBg||"";h+='<td class="td-shift" onclick="openEdit(\''+s.name.replace(/'/g,"\\'")+'\','+x.d+')" style="'+(bg?"background:"+bg:"")+'"><div class="shift-cell">'+cStr+wStr+"</div></td>";}else{
+  groups.forEach(function(g){if(!g.staff.length)return;h+='<tr class="group-row"><td class="sc1">'+g.label+"</td>"+days.map(function(){return"<td></td>";}).join("")+"<td></td></tr>";g.staff.forEach(function(s){var tot=0;h+='<tr><td class="sc1 td-name">'+s.name+'</td>';days.forEach(function(x){var conf=gConf(s.name,x.d),wish=gWish(s.name,x.d),isOff=shiftData[key(s.name,x.d)]==="off",disp=isOff?null:(conf||wish);tot+=calcNetH(disp,s.name,x.d);var cc=dcc(x.dow,x.hol),holBg=cc==="red"?"rgba(226,75,74,.04)":cc==="blue"?"rgba(24,95,165,.03)":"";if(disp){var p=disp.split("-"),wp=wish?wish.split("-"):null;var cStr='<div class="ct">'+fT(parseInt(p[0]))+"〜"+fT(parseInt(p[1]))+"</div>";var rawWish=gWish(s.name,x.d);var wStr=rawWish?'<div class="wt">希望 '+fT(parseInt(rawWish.split("-")[0]))+"〜"+fT(parseInt(rawWish.split("-")[1]))+"</div>":"";var bg=holBg||"";h+='<td class="td-shift" onclick="openEdit(\''+s.name.replace(/'/g,"\\'")+'\','+x.d+')" style="'+(bg?"background:"+bg:"")+'"><div class="shift-cell">'+cStr+wStr+"</div></td>";}else{
   var wishStr2="";
   if(isOff&&wish){var wp2=wish.split("-");wishStr2='<div class="wt" style="color:#bbb;font-size:8px">希望 '+fT(parseInt(wp2[0]))+"〜"+fT(parseInt(wp2[1]))+flexLabel(s.name,x.d)+"</div>";}
   h+='<td class="td-shift'+(isOff&&wish?" td-off-wish":" td-off")+'" onclick="openEdit(\''+s.name.replace(/'/g,"\\'")+'\','+x.d+')" style="'+(holBg?"background:"+holBg:"")+'"><div class="shift-cell">'+(wishMeta["n|"+key(s.name,x.d)]?'<div class="td-off-label">'+noteTag(wishMeta["n|"+key(s.name,x.d)],true)+'</div>':'<div class="td-off-label">―</div>')+wishStr2+'</div></td>';}});h+='<td class="td-total">'+(Math.round(tot*10)/10>0?Math.round(tot*10)/10+"h":"-")+"</td></tr>";});});
