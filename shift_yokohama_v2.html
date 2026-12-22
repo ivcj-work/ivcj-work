@@ -1358,7 +1358,7 @@ function gasLoad(callback){
         updateSyncIndicator();
         console.log("[gasLoad] マージ後の期間キー:", Object.keys(periodData));
         console.log("[gasLoad] 現在期間(curKey):", year+"-"+month+"-"+half);
-        gasLoaded=true;gasLastFail="";captureBase(d);
+        gasLoaded=true;gasLastFail="";captureBase(d);try{checkPeriodIntegrity();}catch(e){}
         if(callback)callback(true,null,"ok");
       } else {
         syncStatus="エラー";updateSyncIndicator();
@@ -1704,6 +1704,21 @@ function gasPost(saveData){
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
 
 // スプレッドシートにデータを保存する（安全版）
+// 期間キー（年-月-前後半）とデータ内の日付が合っているか。合わない件数を返す
+function periodMismatch(k,p){
+  if(!p)return 0;var a=k.split("-"),Y=+a[0],M=+a[1],H=+a[2],n=0;
+  ["shiftData","wishData","confirmedShiftData"].forEach(function(f){
+    Object.keys(p[f]||{}).forEach(function(kk){
+      var m=kk.match(/-(\d+)-(\d+)-(\d+)$/);if(!m)return;
+      if(+m[1]!==Y||+m[2]!==M||((+m[3]<=15)?0:1)!==H)n++;
+    });
+  });
+  return n;
+}
+function checkPeriodIntegrity(){
+  var bad=[];Object.keys(periodData).forEach(function(k){var n=periodMismatch(k,periodData[k]);if(n>0)bad.push(k+"（"+n+"件）");});
+  if(bad.length)showBanner("⚠ 期間と日付が合わないデータがあります: "+bad.join(", ")+"。保存はこの期間をスキップします。","err");
+}
 function gasSave(extraData){
   if(!GAS_URL)return;
   if(!gasLoaded){
@@ -1729,6 +1744,8 @@ function gasSave(extraData){
       if(badKeys[k])return;
       var live=liveOf(k),base=basePeriods[k];
       if(jeq(canonPeriod(live),canonPeriod(base)))return; // 変更なし
+      var mm=periodMismatch(k,live);
+      if(mm>0){warn.push(k+"(日付不整合"+mm+"件)");return;} // 期間と日付が合わないデータは保存しない
       var m=merge3Period(base,live,remoteP[k]);
       var rs=periodScore(remoteP[k]),ms=periodScore(m);
       if(rs>0&&(ms===0||(rs>=20&&ms<rs*0.3))&&!forceKeys[k]){
@@ -1779,8 +1796,8 @@ function gasSave(extraData){
       basePeriods=jclone(ap);
       changedKeys.forEach(function(k){periodData[k]=jclone(ap[k]);});
       Object.keys(ap).forEach(function(k){if(!periodData[k])periodData[k]=jclone(ap[k]);});
-      if(ap[curKey]){
-        // 保存中に画面で追加編集があっても消さない：サーバー内容に「保存後の追加編集」を重ねて画面へ反映
+      if(ap[curKey]&&curKey===year+"-"+month+"-"+half){
+        // 保存中に画面で追加編集があっても消さない（保存中に別の期間へ移動していたら画面は触らない）：サーバー内容に「保存後の追加編集」を重ねて画面へ反映
         var cur2=canonPeriod(liveOf(curKey));
         setLiveFrom(merge3Period(liveSnapCur,cur2,ap[curKey]));
       }
